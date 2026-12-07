@@ -74,9 +74,27 @@ function decodeComparison(encoded) {
   const binary = atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '='));
   return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(binary, char => char.charCodeAt(0))));
 }
-if (typeof module !== 'undefined') module.exports = { nightTotal, restDays, parkDays, rankingMetrics, compareOptions, rankOptions, encodeComparison, decodeComparison };
+function rateForDate(pointData, comparison, date) {
+  if (!date) return null;
+  const resort = pointData?.resorts.find(resort => resort.id === comparison.resort);
+  const dow = date.getUTCDay();
+  const nightType = dow === 5 || dow === 6 ? 'weekend' : 'weekday';
+  if (!resort) {
+    return comparison.resort === '' && comparison.weekday !== null && comparison.weekend !== null ? comparison[nightType] : null;
+  }
+
+  const iso = date.toISOString().slice(0, 10);
+  const period = resort.periods.find(period => period.ranges.some(range => iso >= range.start && iso <= range.end));
+  const index = resort.categories.findIndex(category => category.room === comparison.room && category.view === comparison.view);
+  return period?.rates[index]?.[nightType] ?? null;
+}
+if (typeof module !== 'undefined') module.exports = { nightTotal, restDays, parkDays, rankingMetrics, compareOptions, rankOptions, encodeComparison, decodeComparison, rateForDate };
 if (typeof document !== 'undefined') {
   const el = id => document.getElementById(id);
+  const pointData = window.DVC_POINTS;
+  const dateInput = el('earliest-checkin');
+  const coverageStart = pointData?.startDate || dateInput.min;
+  const coverageEnd = pointData?.endDate || dateInput.max;
   el('footer-year').textContent = new Date().getFullYear();
   const count = 30;
   let weekday = null, weekend = null, nextId = 1, restInterval = 0;
@@ -142,6 +160,7 @@ if (typeof document !== 'undefined') {
       el('room').value = comparison.room;
       fillViews(); el('view').value = comparison.view;
       fillSelect(el('period'), resort.periods.map(period => [period.id, period.label])); el('period').value = comparison.period;
+      if (firstDate()) { applyPreset(); return; }
       updateSourceLink(resort);
     } else {
       for (const id of ['room', 'view', 'period']) fillSelect(el(id), [['', 'Select a resort']]);
@@ -163,17 +182,14 @@ if (typeof document !== 'undefined') {
       heading.title = [comparison.room, comparison.view].filter(Boolean).join(' · '); row.append(heading);
       DAYS.forEach((_, start) => {
         const cell = document.createElement('td'), total = comparisonTotal(comparison, start, selection.day);
-        const estimate = total !== null && estimatedStay(comparison, start, selection.day);
-        cell.textContent = total === null ? '—' : `${estimate ? '~' : ''}${total}`;
-        if (estimate) { cell.classList.add('estimated-total'); cell.title = estimateExplanation(); cell.setAttribute('aria-label', `Estimated total: ${total} points`); }
+        cell.textContent = total ?? '-';
         row.append(cell);
       });
       return row.outerHTML;
     }).join('');
   }
   function firstDate() {
-    const input = el('earliest-checkin');
-    return input.value && input.validity.valid ? new Date(input.value + 'T00:00:00Z') : null;
+    return dateInput.value && dateInput.validity.valid ? new Date(dateInput.value + 'T00:00:00Z') : null;
   }
   function columnDate(column, offset = 0) {
     const first = firstDate();
@@ -182,36 +198,11 @@ if (typeof document !== 'undefined') {
   }
   function columnDay(column) { return columnDate(column)?.getUTCDay() ?? column; }
   function shortDate(date) { return date ? date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) : ''; }
-  function rateForDate(comparison, date) {
-    if (!date) return null;
-    const resort = window.DVC_POINTS?.resorts.find(resort => resort.id === comparison.resort);
-    const dow = date.getUTCDay();
-    if (!resort) return comparison.resort === '' && comparison.weekday !== null && comparison.weekend !== null ? (dow === 5 || dow === 6 ? comparison.weekend : comparison.weekday) : null;
-    let iso = date.toISOString().slice(0, 10);
-    if (date.getUTCFullYear() === 2028) {
-      // Use the prior chart's month/day, but the actual date's night type.
-      const monthDay = iso.slice(5) === '02-29' ? '02-28' : iso.slice(5);
-      iso = '2027-' + monthDay;
-    }
-    const period = resort.periods.find(period => period.ranges.some(range => iso >= range.start && iso <= range.end));
-    const index = resort.categories.findIndex(category => category.room === comparison.room && category.view === comparison.view);
-    return period && index >= 0 ? period.rates[index][dow === 5 || dow === 6 ? 'weekend' : 'weekday'] : null;
-  }
-  function estimatedNight(comparison, date) {
-    return !!date && date.getUTCFullYear() === 2028 && comparison.resort !== '' && comparison.resort !== 'select' && rateForDate(comparison, date) !== null;
-  }
-  function estimatedStay(comparison, column, checkout) {
-    for (let offset = 0; offset < checkout - 1; offset++) if (estimatedNight(comparison, columnDate(column, offset))) return true;
-    return false;
-  }
-  function estimateExplanation() {
-    return 'Estimate: 2028 nights use the matching month/day from the 2027 chart, with the actual night’s weekday/weekend rate. February 29 uses February 28.';
-  }
   function comparisonTotal(comparison, column, checkout) {
     if (!firstDate() || comparison.resort === 'select' || comparison.weekday === null || comparison.weekend === null) return null;
     let total = 0;
     for (let offset = 0; offset < checkout - 1; offset++) {
-      const rate = rateForDate(comparison, columnDate(column, offset));
+      const rate = rateForDate(pointData, comparison, columnDate(column, offset));
       if (rate === null) return null;
       total += rate;
     }
@@ -247,7 +238,7 @@ if (typeof document !== 'undefined') {
         const isRest = row.classList.contains('rest-day') && !row.classList.contains('checkout-day') && !row.classList.contains('arrival-day');
         cell.classList.toggle('saturday-rest', isRest && day === 6);
         cell.classList.toggle('sunday-rest', isRest && day === 0);
-        cell.title = (isRest && day === 6 ? '★ Saturday rest day — if before checkout' : isRest && day === 0 ? '◆ Sunday rest day — if before checkout' : '') + (cell.classList.contains('estimated-night') ? ' · ' + columnDate(start, offset).toISOString().slice(0,10) + ' · ' + estimateExplanation() : '');
+        cell.title = isRest && day === 6 ? '★ Saturday rest day - if before checkout' : isRest && day === 0 ? '◆ Sunday rest day - if before checkout' : '';
       });
     }
   }
@@ -288,7 +279,7 @@ if (typeof document !== 'undefined') {
     if (!pointsReady()) return { message: 'Select chart rates or enter both point values to rank options.' };
     const rules = { order: Array.from(el('rule-order').children, item => item.dataset.rule), saturday: el('rank-sat').checked, sunday: el('rank-sun').checked, departure: el('rank-departure').checked, preferred: Array.from(document.querySelectorAll('.preferred-day:checked'), input => Number(input.value)) };
     const metrics = DAYS.map((_, start) => ({ ...rankingMetrics(columnDay(start), selection.day, weekday, weekend, restInterval, el('travel-park').checked), points: comparisonTotal(comparisons[activeComparison], start, selection.day) }));
-    if (metrics.some(metric => metric.points === null)) return { message: 'Ranking unavailable: some stay nights are outside the loaded 2027 chart.' };
+    if (metrics.some(metric => metric.points === null)) return { message: 'Ranking unavailable: some stay nights are outside the loaded point charts.' };
     return { metrics, ranks: rankOptions(metrics, rules) };
   }
   function sectionToggle(selection, section, label) {
@@ -332,11 +323,6 @@ if (typeof document !== 'undefined') {
           if (row.cells.length === 8 && (!row.classList.contains('points-row') || row.classList.contains('active-resort-row'))) row.cells[index + 1].classList.add(`column-${rank.toLowerCase()}`);
         }
       });
-      if (comparisons.some(comparison => DAYS.some((_, start) => estimatedStay(comparison, start, selection.day)))) {
-        const note = document.createElement('p'); note.className = 'estimate-note';
-        note.textContent = '~ Estimated totals include 2028 nights priced from the matching 2027 dates.' + (el('rank').checked ? ' Rankings may depend on these estimates.' : '');
-        note.title = estimateExplanation(); card.append(note);
-      }
       el('results').append(card);
     }
   }
@@ -386,11 +372,9 @@ if (typeof document !== 'undefined') {
     el('grid').tHead.innerHTML = `<tr><th scope="col">Day</th>${columnHeaders()}</tr>`;
     el('grid').tBodies[0].innerHTML = Array.from({length: count}, (_, offset) => `<tr><td>${offset + 1}</td>${DAYS.map((_, start) => {
       const day = (columnDay(start) + offset) % 7;
-      const isWeekendNight = day === 5 || day === 6;
       const isWeekendDay = day === 6 || day === 0;
-      const date = columnDate(start, offset), rate = rateForDate(comparisons[activeComparison], date);
-      const estimate = estimatedNight(comparisons[activeComparison], date);
-      return `<td class="${isWeekendDay ? 'weekend' : ''}${estimate ? ' estimated-night' : ''}"><span>${DAYS[day]}</span><b${estimate ? ` aria-label="Estimated ${rate} points for ${date.toISOString().slice(0,10)}"` : ''}>${rate === null ? '—' : `${estimate ? '~' : ''}${rate}`}</b></td>`;
+      const rate = rateForDate(pointData, comparisons[activeComparison], columnDate(start, offset));
+      return `<td class="${isWeekendDay ? 'weekend' : ''}"><span>${DAYS[day]}</span><b>${rate ?? '-'}</b></td>`;
     }).join('')}</tr>`).join('');
     renderLines(); renderResults();
   }
@@ -473,11 +457,11 @@ if (typeof document !== 'undefined') {
     for (const input of document.querySelectorAll('.preferred-day')) input.checked = ['5', '6'].includes(input.value);
     renderResults();
   });
-  const pointData = window.DVC_POINTS;
   function updateSourceLink(resort) {
-    const year = firstDate()?.getUTCFullYear() || 2027;
-    el('chart-source').href = resort.sources?.[year]?.url || resort.source;
-    el('chart-source').textContent = `Official ${resort.sources?.[year] ? year : 2027} chart ↗`;
+    const selectedPeriod = resort.periods.find(period => period.id === el('period').value);
+    const year = firstDate()?.getUTCFullYear() ?? selectedPeriod?.ranges[0].start.slice(0, 4) ?? pointData.year;
+    el('chart-source').href = resort.sources[year].url;
+    el('chart-source').textContent = `Official ${year} chart ↗`;
   }
   function selectedResort() { return pointData?.resorts.find(resort => resort.id === el('resort').value); }
   function fillSelect(select, entries) {
@@ -540,7 +524,6 @@ if (typeof document !== 'undefined') {
     if (Array.from(el('room').options).some(option => option.value === previousRoom)) el('room').value = previousRoom;
     fillViews();
     fillSelect(el('period'), resort.periods.map(period => [period.id, period.label]));
-    updateSourceLink(resort);
     applyPreset();
   });
   el('room').addEventListener('change', () => { fillViews(); applyPreset(); });
@@ -596,7 +579,7 @@ if (typeof document !== 'undefined') {
     const integer = (value, min, max) => Number.isSafeInteger(value) && value >= min && value <= max;
     if (!state || state.v !== 1 || typeof state.d !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(state.d)) fail();
     const date = new Date(state.d + 'T00:00:00Z');
-    if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0,10) !== state.d || state.d < (pointData?.startDate || '2027-01-01') || state.d > '2027-12-31') fail();
+    if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0,10) !== state.d || state.d < coverageStart || state.d > coverageEnd) fail();
     if (!Array.isArray(state.r) || state.r.length < 1 || state.r.length > 3 || !integer(state.a, 0, state.r.length - 1)) fail();
     const ids = new Set();
     const resorts = state.r.map(item => {
@@ -635,7 +618,7 @@ if (typeof document !== 'undefined') {
       activeComparison = state.active; nextComparisonId = Math.max(...comparisons.map(item => item.id)) + 1;
       nextId = Math.max(0, ...selections.map(item => item.id)) + 1;
       requestedRows = state.rows; restInterval = state.interval;
-      el('earliest-checkin').min = coverageStart; el('earliest-checkin').value = state.date;
+      dateInput.min = coverageStart; dateInput.value = state.date;
       el('rest').value = String(restInterval); el('travel-park').checked = state.travel;
       el('rank').checked = state.rules.on;
       el('rank-sat').checked = state.rules.sat; el('rank-sun').checked = state.rules.sun; el('rank-departure').checked = state.rules.dep;
@@ -655,8 +638,8 @@ if (typeof document !== 'undefined') {
   window.addEventListener('resize', updateVisibleRows);
   const today = new Date();
   const localToday = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-  const coverageStart = pointData?.startDate || '2027-01-01';
-  el('earliest-checkin').min = localToday > coverageStart ? localToday : coverageStart;
+  dateInput.min = localToday > coverageStart ? localToday : coverageStart;
+  dateInput.max = coverageEnd;
   const mobilePanels = window.matchMedia('(max-width:700px)');
   function syncDisclosures() {
     el('resort-disclosure').open = true;

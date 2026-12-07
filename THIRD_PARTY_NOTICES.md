@@ -15,21 +15,18 @@ by Disney Vacation Club. Those PDFs, including their text, artwork, and layout,
 are third-party materials and are not covered by this project's MIT license.
 Original copyright and other notices in the PDFs remain applicable.
 
-The structured files `points-2027.json`, `points-2027.js`, `points-2026.json`, and
-`points-2026.js` contain rates, travel-period dates, and room/category descriptions
-transcribed from those charts. The project's MIT license does not grant rights
+The structured `points-YYYY.json` and `points-YYYY.js` files contain rates,
+travel-period dates, and room/category descriptions from Disney’s official charts. The project's MIT license does not grant rights
 in any protected third-party content reproduced in those files. This notice does
 not assert that individual facts or numerical rates are copyrightable.
 
 Official source directory:
 https://disneyvacationclub.disney.go.com/vacation-planning/points-charts
 
-Individual chart URLs and source hashes appear in the structured datasets.
-The source URL manifests are `work/charts/sources.json` and
-`work/charts-2026/sources.json`. The source charts were retrieved October 20, 2026.
-
-Rates shown for 2028 are this planner's estimates based on the corresponding
-2027 dates, not official 2028 charts or rates published or approved by Disney.
+Each dataset lists the official chart URLs. The 2026 and 2027 datasets also
+include source PDF hashes. Their source URL manifests are `work/charts/sources.json`
+and `work/charts-2026/sources.json`. The 2028 rates and travel periods were
+transcribed from the official charts linked in `points-2028.json`.
 
 ## Disney names and branding
 

@@ -1,6 +1,6 @@
 # DVC Resort & Stay Planner
 
-A browser-based Disney Vacation Club stay comparison tool with bundled official point charts for the remaining 2026 dates and all of 2027.
+A browser-based Disney Vacation Club stay comparison tool with bundled official point charts for October 20, 2026 through December 31, 2028.
 
 ## Run
 
@@ -33,29 +33,24 @@ Run share-link encoding checks with `node --test tests/sharing.test.cjs`.
 
 ## Chart data
 
-`points-2027.json` is the structured dataset. `points-2027.js` bundles the same data for direct browser use without a server. The 17 official resort charts cover 829 room/view-and-period rate combinations. Animal Kingdom Villas uses one chart for Jambo House and Kidani Village.
+The `points-YYYY.json` files are the structured datasets. The matching `points-YYYY.js` files bundle the same data for direct browser use without a server. The 2027 and 2028 datasets each cover 829 room/view-and-period rate combinations across 17 official resort charts. Animal Kingdom Villas uses one chart for Jambo House and Kidani Village.
 
 Source index: https://disneyvacationclub.disney.go.com/vacation-planning/points-charts
 
-Each resort includes its official chart URL and source PDF SHA-256. Original source PDFs are retained in `work/charts/`. Data was retrieved October 20, 2026. `points-2026.json` and `points-2026.js` contain only October 20–December 31, 2026: 475 room/view-and-period combinations. `points-data.js` merges the years for the browser. Source 2026 PDFs and their URL manifest live in `work/charts-2026/`.
+Each resort includes a link to its official chart. The 2026 and 2027 datasets also include the SHA-256 of the source PDFs, archived in `work/charts-2026/` and `work/charts/`. The 2026 dataset starts October 20 and covers 475 room/view-and-period combinations. `points-data.js` merges the years for the browser.
 
-To regenerate and validate the data (Python with `pdfplumber` required):
+To regenerate and validate the 2026 and 2027 data (Python with `pdfplumber` required):
 
 ```sh
 python3 work/build-points.py
 python3 work/build-points-2026.py
 ```
 
-The generator checks nightly rates against every printed weekly total and verifies that each resort's periods cover the full year without overlaps or gaps. For syntax checks:
-
-```sh
-node --check app.js
-node --check points-2027.js
-```
+Run `node --test` to check share links, chart coverage, and nightly rate lookups.
 
 ## Current limits
 
-Verified chart coverage starts October 20, 2026 and ends December 31, 2027. The date picker excludes past dates using the browser’s local date, and allows check-ins through December 31, 2027. The following six arrival options and stay nights may extend into 2028 using labeled estimates. 2028 nights are estimated from the matching month/day in the 2027 chart, classified using the actual night’s weekday/weekend. February 29 uses February 28. Estimated nightly values and totals have a ~ prefix, and checkout results explain when rankings may depend on estimates. Rates beyond 2028 remain unavailable. Manual rates remain fixed across dates. Point charts do not indicate availability. Accommodation taxes at Aulani and Disneyland Hotel are separate from point totals.
+Verified chart coverage runs from October 20, 2026 through December 31, 2028. New comparisons start no earlier than the browser’s local date. A shared link can restore an earlier check-in within the chart coverage. Stays across New Year’s use the chart for each night. Nightly chart rates appear as dashes after December 31, 2028. Manual rates stay fixed across dates. Accommodation taxes at Aulani and Disneyland Hotel are separate from point totals.
 
 ## License
 

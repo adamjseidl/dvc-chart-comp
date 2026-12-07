@@ -1,16 +1,27 @@
-/* Combine official chart years without changing the original generated bundles. */
+/* Combine official chart years without changing the generated bundles. */
 (() => {
   const current = window.DVC_POINTS;
   if (!current) return;
-  const previous = window.DVC_POINTS_2026;
-  current.startDate = previous?.startDate || '2027-01-01';
-  current.years = previous ? [2026, 2027] : [2027];
+  const prior = window.DVC_POINTS_2026;
+  const next = window.DVC_POINTS_2028;
+  const datasets = [prior, current, next].filter(Boolean);
+  current.startDate = prior?.startDate || `${current.year}-01-01`;
+  current.endDate = `${datasets.at(-1).year}-12-31`;
+  current.years = datasets.map(dataset => dataset.year);
+
   for (const resort of current.resorts) {
-    const prior = previous?.resorts.find(item => item.id === resort.id);
-    resort.sources = { 2027: { url: resort.source, sha256: resort.sourceSha256 } };
-    resort.periods = resort.periods.map(period => ({ ...period, label: `2027 · ${period.label}` }));
-    if (!prior) continue;
-    resort.sources[2026] = { url: prior.source, sha256: prior.sourceSha256 };
-    resort.periods = [...prior.periods, ...resort.periods];
+    resort.sources = {};
+    resort.periods = datasets.flatMap(dataset => {
+      const chart = dataset.resorts.find(item => item.id === resort.id);
+      if (!chart) return [];
+      const year = dataset.year;
+      resort.sources[year] = { url: chart.source, sha256: chart.sourceSha256 };
+      if (dataset === prior) return chart.periods;
+      return chart.periods.map(period => ({
+        ...period,
+        id: dataset === current ? period.id : `${year}-${period.id}`,
+        label: `${year} · ${period.label}`
+      }));
+    });
   }
 })();
